@@ -19,7 +19,7 @@ struct Assignment: Codable {
     }
 }
 
-final class Launcher: NSObject, NSApplicationDelegate {
+final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 230),
                           styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
     let title = NSTextField(labelWithString: "")
@@ -32,6 +32,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
     var pending: UInt16?
     var held = false
     var listening = false
+    var hintTimer: Timer?
     var currentID: UInt32 = 0
     let store = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Keycap Launcher/assignment.json")
@@ -50,6 +51,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
         appItem.submenu = actions
         NSApp.mainMenu = menu
 
+        window.delegate = self
         window.title = "Keycap Launcher"
         window.isReleasedWhenClosed = false
         title.font = .boldSystemFont(ofSize: 20)
@@ -94,9 +96,13 @@ final class Launcher: NSObject, NSApplicationDelegate {
                 self.assign(index)
                 return nil
             }
-            if event.keyCode == 53 { self.listening = false; self.status.stringValue = "Setup canceled."; return nil }
+            self.hintTimer?.invalidate()
+            if event.keyCode == 53 { self.cancelSetup(); return nil }
             guard event.modifierFlags.intersection([.command,.control,.option,.shift]).isEmpty,
-                  functionKeys.contains(UInt32(event.keyCode)) else { return event }
+                  functionKeys.contains(UInt32(event.keyCode)) else {
+                self.status.stringValue = "Press a function key (F1–F12) on its own. Esc cancels."
+                return event
+            }
             if !event.isARepeat { self.pending = event.keyCode }
             return nil
         }
@@ -130,6 +136,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
     }
 
     func assign(_ index: Int) {
+        hintTimer?.invalidate()
         let next = Assignment(index: index, bundle: target.bundle, path: target.path)
         let reuse = registration != nil && saved?.index == index
         var candidate: EventHotKeyRef?
@@ -170,14 +177,28 @@ final class Launcher: NSObject, NSApplicationDelegate {
         }
     }
 
+    func cancelSetup() {
+        hintTimer?.invalidate()
+        pending = nil
+        if listening { status.stringValue = "Setup canceled." }
+        listening = false
+    }
+
+    func windowDidResignKey(_ notification: Notification) { cancelSetup() }
+
     @objc func record() {
+        cancelSetup()
         guard target.url != nil else { status.stringValue = "Install \(targetName) or choose an installed app."; return }
         pending = nil
         listening = true
-        status.stringValue = "Put on the \(targetName) cap and press it. If nothing happens, try holding Fn. Esc cancels."
+        status.stringValue = "Put on the \(targetName) cap and press it. Esc cancels."
+        hintTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { [weak self] _ in
+            guard let self, self.listening, self.window.isKeyWindow else { return }
+            self.status.stringValue = "Did the screen brightness or volume change? Hold Fn (🌐) and press the same key again. Esc cancels."
+        }
     }
     @objc func pick() {
-        listening = false
+        cancelSetup()
         let panel = NSOpenPanel()
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowedContentTypes = [.applicationBundle]
@@ -187,6 +208,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
         record()
     }
     @objc func remove() {
+        cancelSetup()
         do {
             if FileManager.default.fileExists(atPath: store.path) { try FileManager.default.removeItem(at: store) }
         } catch { status.stringValue = error.localizedDescription; return }

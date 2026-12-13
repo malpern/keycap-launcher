@@ -14,6 +14,6 @@ for arch in "${archs[@]}"; do
 done
 lipo -create build/launcher-arm64 build/launcher-x86_64 -output "$app/Contents/MacOS/launcher"
 identity="${SIGN_IDENTITY:--}"
-codesign --force --options runtime --sign "$identity" "$app"
+codesign --force --options runtime --entitlements macos/Launcher.entitlements --sign "$identity" "$app"
 codesign --verify --strict "$app"
 ditto -c -k --keepParent "$app" build/Keycap-Launcher-macOS.zip

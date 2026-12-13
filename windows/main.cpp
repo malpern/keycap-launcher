@@ -20,6 +20,8 @@ class Launcher {
 public:
     HWND window{};
     bool recording{};
+    ULONGLONG hintDue{};
+    static constexpr UINT_PTR hintTimer = 1;
     std::optional<UINT> pending;
     int registration{};
     std::optional<Assignment> saved;
@@ -85,13 +87,35 @@ public:
         open.hwnd = window; open.fMask = SEE_MASK_FLAG_NO_UI; open.lpFile = path.c_str(); open.nShow = SW_SHOWNORMAL;
         if (!ShellExecuteExW(&open)) { show(); status(L"Could not open the assigned app. Choose an installed app and set up the key again."); }
     }
+    void clearHint() {
+        KillTimer(window, hintTimer);
+        hintDue = 0;
+    }
+    void cancelSetup() {
+        clearHint();
+        pending.reset();
+        if (recording) status(L"Setup canceled.");
+        recording = false;
+    }
+    void showHint() {
+        if (!hintDue || GetTickCount64() < hintDue) return;
+        clearHint();
+        if (recording && GetForegroundWindow() == window)
+            status(L"Did brightness or volume change? Hold Fn and press the same key again. Esc cancels.");
+    }
     void record() {
+        clearHint();
         pending.reset();
         recording = installed(target);
-        status(recording ? L"Put on your cap and press it. If nothing happens, try Fn. Esc cancels."
+        if (recording) {
+            hintDue = GetTickCount64() + 6000;
+            SetTimer(window, hintTimer, 6000, nullptr);
+        }
+        status(recording ? L"Put on your cap and press it. Esc cancels."
                          : L"Install the app or choose another installed app first.");
     }
     void assign(UINT key) {
+        clearHint();
         bool reuse = registration && saved && saved->key == key;
         int next = reuse ? registration : (registration == 1 ? 2 : 1);
         if (!reuse && !RegisterHotKey(window, next, MOD_NOREPEAT, key)) { status(L"This key is unavailable. Try another position."); return; }
@@ -110,16 +134,17 @@ public:
         auto key = static_cast<UINT>(msg.wParam);
         if ((msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) && pending == key) { pending.reset(); assign(key); return true; }
         if (msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN) return false;
+        clearHint();
         if (key == VK_ESCAPE) { pending.reset(); recording = false; status(L"Setup canceled."); return true; }
         if (key == VK_F12) { status(L"Windows reserves F12. Try another position."); return true; }
-        if (key < VK_F1 || key > VK_F11) return false;
+        if (key < VK_F1 || key > VK_F11) { status(L"Press a function key (F1–F11). Esc cancels."); return false; }
         for (int modifier : {VK_SHIFT,VK_CONTROL,VK_MENU,VK_LWIN,VK_RWIN})
             if (GetKeyState(modifier) < 0) return false;
         if (!(msg.lParam & (1L << 30))) pending = key;
         return true;
     }
     void choose() {
-        recording = false; pending.reset();
+        cancelSetup();
         wchar_t file[MAX_PATH]{};
         OPENFILENAMEW dialog{sizeof(dialog)};
         dialog.hwndOwner = window; dialog.lpstrFilter = L"Applications (*.exe)\0*.exe\0";
@@ -128,6 +153,7 @@ public:
         if (GetOpenFileNameW(&dialog)) { target = file; updateTitle(); record(); }
     }
     void remove() {
+        cancelSetup();
         auto rc = RegDeleteKeyValueW(HKEY_CURRENT_USER, store, L"Binding");
         if (rc != ERROR_SUCCESS && rc != ERROR_FILE_NOT_FOUND) { status(L"Could not remove the saved assignment."); return; }
         if (registration) UnregisterHotKey(window, registration);
@@ -145,6 +171,9 @@ INT_PTR CALLBACK dialogProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
     if (!app) return FALSE;
     if (msg == taskbarCreated) { app->addIcon(); return TRUE; }
     switch (msg) {
+    case WM_TIMER:
+        if (w != Launcher::hintTimer) return FALSE;
+        app->showHint(); return TRUE;
     case WM_HOTKEY:
         if (app->registration && static_cast<int>(w) == app->registration && app->saved) {
             if (app->recording && GetForegroundWindow() == hwnd) app->assign(app->saved->key);
@@ -152,7 +181,7 @@ INT_PTR CALLBACK dialogProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
         }
         return TRUE;
     case WM_ACTIVATE:
-        if (LOWORD(w) == WA_INACTIVE) app->pending.reset();
+        if (LOWORD(w) == WA_INACTIVE) app->cancelSetup();
         return FALSE;
     case WM_COMMAND:
         switch (LOWORD(w)) {
@@ -168,7 +197,7 @@ INT_PTR CALLBACK dialogProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l) {
         if (l == WM_LBUTTONUP || l == WM_RBUTTONUP) app->show();
         return TRUE;
     case WM_CLOSE:
-        app->recording = false; app->pending.reset(); ShowWindow(hwnd, SW_HIDE); return TRUE;
+        app->cancelSetup(); ShowWindow(hwnd, SW_HIDE); return TRUE;
     case WM_DESTROY:
         if (app->registration) UnregisterHotKey(hwnd, app->registration);
         Shell_NotifyIconW(NIM_DELETE, &app->icon); PostQuitMessage(0); return TRUE;
