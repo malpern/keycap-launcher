@@ -1,0 +1,14 @@
+#include <windows.h>
+#include "resource.h"
+IDD_SETUP DIALOGEX 0, 0, 292, 115
+STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "Keycap Launcher"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Open Spotify with a key", IDC_TARGET, 10, 10, 272, 14
+    LTEXT "Choose Set Up Key, then press the key wearing your cap.", IDC_STATUS, 10, 30, 272, 39
+    PUSHBUTTON "Choose App...", IDC_PICK, 10, 82, 62, 16
+    DEFPUSHBUTTON "Set Up Key", IDC_RECORD, 76, 82, 57, 16
+    PUSHBUTTON "Remove Assignment", IDC_REMOVE, 137, 82, 90, 16
+    PUSHBUTTON "Quit", IDC_QUIT, 231, 82, 48, 16
+END

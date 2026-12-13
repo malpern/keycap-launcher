@@ -1,0 +1,7 @@
+#define IDD_SETUP 100
+#define IDC_TARGET 101
+#define IDC_STATUS 102
+#define IDC_PICK 103
+#define IDC_RECORD 104
+#define IDC_REMOVE 105
+#define IDC_QUIT 106

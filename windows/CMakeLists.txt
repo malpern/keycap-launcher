@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(KeycapLauncher LANGUAGES CXX RC)
+add_executable(KeycapLauncher WIN32 main.cpp launcher.rc)
+target_compile_features(KeycapLauncher PRIVATE cxx_std_17)
+set_property(TARGET KeycapLauncher PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_link_libraries(KeycapLauncher PRIVATE user32 shell32 advapi32 ole32 comdlg32 uuid)
