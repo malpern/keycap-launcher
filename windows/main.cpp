@@ -108,8 +108,8 @@ public:
     bool capture(const MSG& msg) {
         if (!recording || GetForegroundWindow() != window) return false;
         auto key = static_cast<UINT>(msg.wParam);
-        if (msg.message == WM_KEYUP && pending == key) { pending.reset(); assign(key); return true; }
-        if (msg.message != WM_KEYDOWN) return false;
+        if ((msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) && pending == key) { pending.reset(); assign(key); return true; }
+        if (msg.message != WM_KEYDOWN && msg.message != WM_SYSKEYDOWN) return false;
         if (key == VK_ESCAPE) { pending.reset(); recording = false; status(L"Setup canceled."); return true; }
         if (key == VK_F12) { status(L"Windows reserves F12. Try another position."); return true; }
         if (key < VK_F1 || key > VK_F11) return false;
